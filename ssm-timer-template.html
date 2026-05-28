@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SYS.TMR // REDACTED</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg: #0D0D0D;
+            --pink: #FF0066;
+            --violet: #B14EFF;
+            --green: #39FF14;
+            --font-pixel: 'Press Start 2P', cursive;
+            --font-display: 'VT323', monospace;
+
+            --space-1: 0.5rem;
+            --space-2: 1rem;
+            --space-3: 1.5rem;
+            --space-4: 2rem;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            background: var(--bg);
+            color: var(--violet);
+            font-family: var(--font-pixel);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* CRT Scanline Overlay */
+        body::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background:
+                linear-gradient(rgba(18,16,16,0) 50%, rgba(0,0,0,0.25) 50%),
+                linear-gradient(90deg, rgba(255,0,0,0.06), rgba(0,255,0,0.02), rgba(0,0,255,0.06));
+            background-size: 100% 2px, 3px 100%;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        /* ============ LAYOUT ============ */
+        .app {
+            position: relative;
+            z-index: 10;
+            width: 95%;
+            max-width: 980px;
+            border: 4px solid var(--violet);
+            background: rgba(13, 13, 13, 0.95);
+            box-shadow: 8px 8px 0 var(--pink);
+            padding: var(--space-4);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 240px 1fr;
+            gap: var(--space-4);
+        }
+
+        .pattern-dots,
+        .pattern-stripes {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: -1;
+        }
+        .pattern-dots {
+            background-image: radial-gradient(var(--violet) 1px, transparent 1px);
+            background-size: 12px 12px;
+            opacity: 0.15;
+        }
+        .pattern-stripes {
+            background-image: repeating-linear-gradient(45deg,
+                var(--pink) 0, var(--pink) 2px, transparent 2px, transparent 10px);
+            opacity: 0.05;
+        }
+
+        /* ============ PANELS ============ */
+        .panel-left {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-2);
+            border-right: 2px dashed var(--violet);
+            padding-right: var(--space-3);
+            position: relative;
+        }
+
+        .panel-right {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-4);
+            position: relative;
+        }
+
+        .divider {
+            border-top: 1px dashed var(--violet);
+            padding-top: var(--space-2);
+            margin-top: var(--space-1);
+        }
+
+        /* ============ STATUS ============ */
+        .status {
+            color: var(--green);
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            text-shadow: 0 0 8px currentColor;
+            animation: blink 1.5s infinite;
+            min-height: 2.5rem;
+            line-height: 1.4;
+            word-break: break-word;
+        }
+
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0.4; }
+        }
+
+        /* ============ BUTTONS ============ */
+        .btn {
+            background: transparent;
+            border: 2px solid var(--violet);
+            color: var(--violet);
+            font-family: var(--font-pixel);
+            font-size: 0.7rem;
+            padding: 0.85rem 1rem;
+            cursor: pointer;
+            text-transform: uppercase;
+            text-align: center;
+            transition: transform 0.08s, box-shadow 0.08s, background 0.08s, color 0.08s;
+            letter-spacing: 0.04em;
+        }
+
+        .btn:hover {
+            background: var(--violet);
+            color: var(--bg);
+            transform: translate(-2px, -2px);
+            box-shadow: 4px 4px 0 var(--pink);
+        }
+
+        .btn:active {
+            transform: translate(0, 0);
+            box-shadow: none;
+        }
+
+        /* Variants via data-attr — no .lock-btn or .danger class needed */
+        .btn[data-variant="danger"] { border-color: var(--pink); color: var(--pink); }
+        .btn[data-variant="danger"]:hover {
+            background: var(--pink); color: var(--bg);
+            box-shadow: 4px 4px 0 var(--violet);
+        }
+
+        .btn[data-variant="success"] { border-color: var(--green); color: var(--green); }
+        .btn[data-variant="success"]:hover {
+            background: rgba(57, 255, 20, 0.15);
+            color: var(--green);
+            box-shadow: 2px 2px 0 var(--green);
+        }
+
+        .btn[data-state="locked"] { border-color: var(--pink); color: var(--pink); }
+        .btn[data-state="locked"]:hover {
+            background: rgba(255, 0, 102, 0.15);
+            color: var(--pink);
+            box-shadow: 2px 2px 0 var(--pink);
+        }
+
+        /* ============ TIME INPUTS ============ */
+        .input-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.3rem;
+        }
+
+        .input-cell {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.3rem;
+        }
+
+        .input-cell input {
+            background: rgba(0, 0, 0, 0.5);
+            border: 2px solid var(--violet);
+            color: var(--green);
+            font-family: var(--font-pixel);
+            font-size: 0.7rem;
+            padding: 0.6rem 0.2rem;
+            width: 100%;
+            text-align: center;
+            outline: none;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+
+        .input-cell input::placeholder { color: var(--violet); opacity: 0.5; }
+
+        .input-cell input:focus {
+            border-color: var(--pink);
+            box-shadow: 2px 2px 0 var(--pink);
+        }
+
+        .input-cell label {
+            font-size: 0.45rem;
+            color: var(--violet);
+            opacity: 0.7;
+            letter-spacing: 0.08em;
+        }
+
+        /* Strip spinner UI */
+        input[type="number"] { -moz-appearance: textfield; }
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none; margin: 0;
+        }
+
+        /* ============ ADJUST GRID ============ */
+        /* Grouped by unit: +DAY/-DAY pair, +HR/-HR pair, +MIN/-MIN pair */
+        .adjust-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 0.4rem;
+        }
+        .adjust-grid .btn { padding: 0.7rem 0.2rem; font-size: 0.6rem; }
+
+        /* ============ TIMER DISPLAY ============ */
+        .timer-section {
+            text-align: center;
+            border-bottom: 2px dashed var(--violet);
+            padding-bottom: var(--space-4);
+        }
+
+        .timer {
+            font-family: var(--font-display);
+            font-size: clamp(1.8rem, 4.5vw, 4.5rem);
+            color: var(--pink);
+            letter-spacing: 0.1rem;
+            text-shadow: 3px 3px 0 var(--violet), 0 0 15px rgba(255, 0, 102, 0.3);
+            margin: var(--space-2) 0 var(--space-4);
+            user-select: none;
+            display: flex;
+            justify-content: center;
+            gap: clamp(0.5rem, 2vw, 1.5rem);
+        }
+
+        .timer-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .timer-group .label {
+            font-family: var(--font-pixel);
+            font-size: clamp(0.4rem, 1vw, 0.55rem);
+            color: var(--green);
+            margin-top: var(--space-1);
+            text-shadow: 0 0 8px rgba(57, 255, 20, 0.5);
+            letter-spacing: 0.05rem;
+            opacity: 0.9;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: var(--space-2);
+            flex-wrap: wrap;
+        }
+        .controls .btn { padding: 1rem 2rem; }
+
+        /* ============ REDACTED / VIDEO ============ */
+        .redacted {
+            background: var(--pink);
+            color: var(--pink);
+            display: inline-block;
+            cursor: crosshair;
+            transition: all 0.2s;
+        }
+        .redacted:hover { color: var(--bg); background: var(--violet); }
+
+        .video-container {
+            border: 2px solid var(--pink);
+            background: repeating-linear-gradient(45deg,
+                var(--bg), var(--bg) 10px, #1a000a 10px, #1a000a 20px);
+            height: 150px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            cursor: pointer;
+            overflow: hidden;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        .video-container:hover {
+            border-color: var(--green);
+            box-shadow: 0 0 15px rgba(57, 255, 20, 0.3), inset 0 0 10px rgba(57, 255, 20, 0.1);
+        }
+
+        .video-overlay-text {
+            background: var(--bg);
+            color: var(--pink);
+            padding: 0.5rem 1rem;
+            font-size: 0.7rem;
+            border: 1px solid var(--pink);
+            z-index: 5;
+            text-align: center;
+            line-height: 1.6;
+        }
+
+        .video-noise {
+            position: absolute;
+            inset: 0;
+            opacity: 0.15;
+            pointer-events: none;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+        }
+
+        /* ============ MODALS / ALARM ============ */
+        .shake { animation: shake 0.3s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+
+        .critical-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: radial-gradient(circle at center, #110005 0%, #030303 100%);
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        .critical-overlay.active { display: flex; }
+
+        .heavy-noise {
+            position: absolute;
+            inset: -200%;
+            opacity: 0.2;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+            animation: noiseShift 0.2s steps(2) infinite;
+        }
+        @keyframes noiseShift {
+            0% { transform: translate(0,0); }
+            100% { transform: translate(2%, -2%); }
+        }
+
+        .glitch-huge {
+            font-family: var(--font-pixel);
+            font-size: clamp(1.5rem, 6vw, 4rem);
+            color: var(--pink);
+            text-shadow: 3px 3px 0 var(--violet), 0 0 20px var(--pink);
+            margin-bottom: var(--space-4);
+            letter-spacing: 0.1rem;
+            z-index: 10;
+            position: relative;
+        }
+
+        .btn-massive {
+            font-size: 1rem;
+            padding: 1.2rem 3rem;
+            background: transparent;
+            border: 1px solid var(--pink);
+            color: var(--pink);
+            letter-spacing: 0.1rem;
+            transition: all 0.3s ease;
+            box-shadow: 0 0 10px rgba(255, 0, 102, 0.2);
+            font-family: var(--font-pixel);
+            cursor: pointer;
+            z-index: 10;
+        }
+        .btn-massive:hover {
+            background: var(--pink);
+            color: var(--bg);
+            box-shadow: 0 0 20px var(--pink);
+        }
+
+        .video-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(5, 5, 5, 0.98);
+            backdrop-filter: blur(5px);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+        }
+        .video-modal.active { display: flex; }
+
+        .video-wrapper {
+            width: 80%;
+            max-width: 900px;
+            aspect-ratio: 16/9;
+            background: #030303;
+            border: 1px solid rgba(177, 78, 255, 0.3);
+            box-shadow: inset 0 0 50px #000, 0 0 30px rgba(0,0,0,0.8);
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        .video-wrapper::before {
+            content: '';
+            position: absolute;
+            inset: 15px;
+            border: 1px solid rgba(177, 78, 255, 0.1);
+            pointer-events: none;
+        }
+
+        .video-content-modern {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: var(--space-3);
+            z-index: 10;
+        }
+        .modern-no-signal {
+            color: rgba(255, 0, 102, 0.6);
+            font-family: var(--font-display);
+            font-size: clamp(2rem, 5vw, 3rem);
+            letter-spacing: 0.8rem;
+            text-shadow: 0 0 10px rgba(255, 0, 102, 0.2);
+            text-transform: uppercase;
+        }
+        .modern-loader {
+            width: 80px;
+            height: 2px;
+            background: var(--green);
+            box-shadow: 0 0 15px var(--green);
+            animation: modernScan 2s infinite ease-in-out;
+            opacity: 0.7;
+        }
+        @keyframes modernScan {
+            0% { transform: scaleX(0.1); opacity: 0.2; }
+            50% { transform: scaleX(1); opacity: 1; }
+            100% { transform: scaleX(0.1); opacity: 0.2; }
+        }
+
+        .close-modal {
+            margin-top: var(--space-4);
+            background: transparent;
+            color: var(--violet);
+            border: 1px solid var(--violet);
+            padding: 1rem 2rem;
+            font-family: var(--font-pixel);
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            letter-spacing: 0.1rem;
+        }
+        .close-modal:hover {
+            background: var(--violet);
+            color: var(--bg);
+            box-shadow: 0 0 15px var(--violet);
+        }
+
+        /* ============ RESPONSIVE ============ */
+        @media (max-width: 640px) {
+            .grid { grid-template-columns: 1fr; gap: var(--space-3); }
+            .panel-left {
+                border-right: none;
+                border-bottom: 2px dashed var(--violet);
+                padding-right: 0;
+                padding-bottom: var(--space-3);
+            }
+            .app { padding: var(--space-3); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app">
+        <div class="pattern-dots"></div>
+
+        <div class="grid">
+            <!-- LEFT: Controls -->
+            <aside class="panel-left">
+                <div class="pattern-stripes"></div>
+
+                <div id="status" class="status">STATUS: IDLE_</div>
+
+                <button id="lockBtn" class="btn" data-variant="success">[ ] UNLOCKED</button>
+
+                <!-- Time inputs: DD HH MM SS with labels under -->
+                <div class="input-grid">
+                    <div class="input-cell">
+                        <input type="number" id="inDD" placeholder="000" min="0" max="999">
+                        <label>DAYS</label>
+                    </div>
+                    <div class="input-cell">
+                        <input type="number" id="inHH" placeholder="00" min="0" max="23">
+                        <label>HRS</label>
+                    </div>
+                    <div class="input-cell">
+                        <input type="number" id="inMM" placeholder="00" min="0" max="59">
+                        <label>MIN</label>
+                    </div>
+                    <div class="input-cell">
+                        <input type="number" id="inSS" placeholder="00" min="0" max="59">
+                        <label>SEC</label>
+                    </div>
+                </div>
+
+                <button id="setBtn" class="btn">SET TIME</button>
+
+                <!-- Adjust grid: +/- pairs grouped by unit -->
+                <div class="adjust-grid divider" id="adjustGrid"></div>
+            </aside>
+
+            <!-- RIGHT: Display + Media -->
+            <main class="panel-right">
+                <div class="timer-section">
+                    <div id="display" class="timer">
+                        <div class="timer-group"><span id="vD">000</span><span class="label">DAYS</span></div>
+                        <div class="timer-group"><span id="vH">00</span><span class="label">HRS</span></div>
+                        <div class="timer-group"><span id="vM">05</span><span class="label">MINS</span></div>
+                        <div class="timer-group"><span id="vS">00</span><span class="label">SECS</span></div>
+                        <div class="timer-group"><span id="vMs">000</span><span class="label">MSEC</span></div>
+                    </div>
+
+                    <div class="controls">
+                        <button id="startBtn" class="btn">INITIATE</button>
+                        <button id="pauseBtn" class="btn">HALT</button>
+                        <button id="resetBtn" class="btn" data-variant="danger">ABORT</button>
+                    </div>
+                </div>
+
+                <div class="video-container" id="videoBtn">
+                    <div class="video-noise"></div>
+                    <div class="video-overlay-text">
+                        [MEDIA_FILE_CORRUPTED]<br><br>
+                        CLICK TO ATTEMPT <span class="redacted">DECRYPTION</span>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <div class="video-modal" id="videoModal">
+        <div class="video-wrapper">
+            <div class="video-noise" style="opacity:0.05"></div>
+            <div class="video-content-modern">
+                <div class="modern-no-signal">NO_SIGNAL</div>
+                <div class="modern-loader"></div>
+            </div>
+        </div>
+        <button class="close-modal" id="closeVideoBtn">TERMINATE_CONNECTION</button>
+    </div>
+
+    <div class="critical-overlay" id="criticalOverlay">
+        <div class="heavy-noise"></div>
+        <h1 class="glitch-huge">SYSTEM_COLLAPSE</h1>
+        <button id="dismissAlarmBtn" class="btn-massive">OVERRIDE_SEQUENCE</button>
+    </div>
+
+    <script>
+        // ============ CONSTANTS ============
+        const MS = { DAY: 86400000, HR: 3600000, MIN: 60000, SEC: 1000 };
+        const MAX_MS = 86399999999;
+
+        // Adjust buttons: declarative data, rendered into the grid
+        const ADJUST_BUTTONS = [
+            { label: '+1 DAY', amt:  MS.DAY,  variant: null     },
+            { label: '+1 HR',  amt:  MS.HR,   variant: null     },
+            { label: '+1 MIN', amt:  MS.MIN,  variant: null     },
+            { label: '-1 DAY', amt: -MS.DAY,  variant: 'danger' },
+            { label: '-1 HR',  amt: -MS.HR,   variant: 'danger' },
+            { label: '-1 MIN', amt: -MS.MIN,  variant: 'danger' },
+        ];
+
+        // ============ DOM ============
+        const $ = id => document.getElementById(id);
+        const dom = {
+            display: $('display'), status: $('status'),
+            start: $('startBtn'), pause: $('pauseBtn'), reset: $('resetBtn'),
+            lock:  $('lockBtn'),  set:   $('setBtn'),
+            video: $('videoBtn'), videoModal: $('videoModal'), closeVideo: $('closeVideoBtn'),
+            critical: $('criticalOverlay'), dismiss: $('dismissAlarmBtn'),
+            adjustGrid: $('adjustGrid'),
+            in: { D: $('inDD'), H: $('inHH'), M: $('inMM'), S: $('inSS') },
+            out: { D: $('vD'), H: $('vH'), M: $('vM'), S: $('vS'), Ms: $('vMs') },
+        };
+
+        // ============ STATE ============
+        const state = {
+            remaining: 300000,     // ms
+            running: false,
+            locked: false,
+            alarmed: false,
+            lastTick: 0,
+            rafId: null,
+            statusTimer: null,
+            holdTimer: null,
+            holdActive: false,
+        };
+
+        // ============ STATUS HELPER ============
+        // Replaces 4+ copy-pasted setTimeout blocks
+        function setStatus(text, color = 'var(--green)') {
+            dom.status.innerText = text;
+            dom.status.style.color = color;
+        }
+        function resetStatusAfter(ms = 1500) {
+            clearTimeout(state.statusTimer);
+            state.statusTimer = setTimeout(() => {
+                if (!state.running && state.remaining > 0) setStatus('STATUS: IDLE_');
+            }, ms);
+        }
+
+        // ============ DISPLAY ============
+        function updateDisplay() {
+            let ms = Math.max(0, state.remaining);
+            dom.out.D.innerText  = String(Math.floor(ms / MS.DAY)).padStart(3, '0');
+            dom.out.H.innerText  = String(Math.floor((ms % MS.DAY) / MS.HR)).padStart(2, '0');
+            dom.out.M.innerText  = String(Math.floor((ms % MS.HR) / MS.MIN)).padStart(2, '0');
+            dom.out.S.innerText  = String(Math.floor((ms % MS.MIN) / MS.SEC)).padStart(2, '0');
+            dom.out.Ms.innerText = String(Math.floor(ms % 1000)).padStart(3, '0');
+
+            if (state.remaining === 0) {
+                dom.display.style.textShadow = '4px 0 var(--green), -4px 0 var(--pink), 0 0 20px rgba(255,0,102,0.8)';
+                dom.display.style.color = 'var(--bg)';
+            } else {
+                dom.display.style.textShadow = '3px 3px 0 var(--violet), 0 0 15px rgba(255,0,102,0.3)';
+                dom.display.style.color = state.running ? 'var(--green)' : 'var(--pink)';
+            }
+        }
+
+        function warn(msg, shakeEl = null) {
+            setStatus(msg, 'var(--pink)');
+            dom.status.classList.add('shake');
+            shakeEl?.classList.add('shake');
+            setTimeout(() => {
+                dom.status.classList.remove('shake');
+                shakeEl?.classList.remove('shake');
+            }, 300);
+            resetStatusAfter(2000);
+        }
+
+        // ============ TIME OPS ============
+        function clamp(ms) { return Math.max(0, Math.min(MAX_MS, ms)); }
+
+        function adjust(amt) {
+            if (state.running) return;
+            if (state.locked && amt < 0) return warn('WARN: DECREASE LOCKED!');
+            state.remaining = clamp(state.remaining + amt);
+            updateDisplay();
+            setStatus('STATUS: CALIBRATING...', 'var(--violet)');
+            resetStatusAfter(1000);
+        }
+
+        function setCustomTime() {
+            const d = +dom.in.D.value || 0, h = +dom.in.H.value || 0;
+            const m = +dom.in.M.value || 0, s = +dom.in.S.value || 0;
+            const total = (d * 86400 + h * 3600 + m * 60 + s) * 1000;
+            if (total <= 0) return;
+            if (state.locked && total < state.remaining) return warn('WARN: CANNOT REDUCE TIME!');
+            state.remaining = clamp(total);
+            updateDisplay();
+            setStatus('STATUS: TIME_SET', 'var(--violet)');
+            resetStatusAfter(1500);
+            Object.values(dom.in).forEach(el => el.value = '');
+        }
+
+        // ============ HOLD-TO-REPEAT (grid buttons only) ============
+        function startHold(amt) {
+            if (state.running || state.holdActive) return;
+            if (state.locked && amt < 0) return warn('WARN: DECREASE LOCKED!');
+            state.holdActive = true;
+            adjust(amt);
+            const tick = () => {
+                if (!state.holdActive) return;
+                adjust(amt);
+                state.holdTimer = setTimeout(tick, 150);
+            };
+            state.holdTimer = setTimeout(tick, 400);
+        }
+        function stopHold() {
+            state.holdActive = false;
+            clearTimeout(state.holdTimer);
+        }
+
+        // ============ TIMER LOOP ============
+        function loop() {
+            if (!state.running) return;
+            const now = Date.now();
+            state.remaining -= (now - state.lastTick);
+            state.lastTick = now;
+            if (state.remaining <= 0) {
+                state.remaining = 0;
+                state.running = false;
+                updateDisplay();
+                if (!state.alarmed) {
+                    state.alarmed = true;
+                    dom.critical.classList.add('active');
+                }
+                return;
+            }
+            updateDisplay();
+            state.rafId = requestAnimationFrame(loop);
+        }
+
+        // ============ BUTTON GENERATION ============
+        // Render the 6 adjust buttons declaratively
+        ADJUST_BUTTONS.forEach(({ label, amt, variant }) => {
+            const btn = document.createElement('button');
+            btn.className = 'btn';
+            btn.textContent = label;
+            if (variant) btn.dataset.variant = variant;
+            btn.addEventListener('mousedown', () => startHold(amt));
+            btn.addEventListener('touchstart', e => { e.preventDefault(); startHold(amt); });
+            ['mouseup', 'mouseleave', 'touchend', 'touchcancel']
+                .forEach(evt => btn.addEventListener(evt, stopHold));
+            dom.adjustGrid.appendChild(btn);
+        });
+
+        // ============ EVENT WIRING ============
+        dom.start.addEventListener('click', () => {
+            if (state.running || state.remaining <= 0) return;
+            state.running = true;
+            state.lastTick = Date.now();
+            setStatus('STATUS: COUNTDOWN_ACTIVE');
+            updateDisplay();
+            state.rafId = requestAnimationFrame(loop);
+        });
+
+        dom.pause.addEventListener('click', () => {
+            if (!state.running) return;
+            state.running = false;
+            cancelAnimationFrame(state.rafId);
+            setStatus('STATUS: PAUSED_', 'var(--violet)');
+            updateDisplay();
+        });
+
+        dom.reset.addEventListener('click', () => {
+            if (state.locked) return warn('WARN: DECREASE LOCKED!', dom.reset);
+            state.running = false;
+            cancelAnimationFrame(state.rafId);
+            state.remaining = 0;
+            state.alarmed = false;
+            updateDisplay();
+            setStatus('STATUS: SYSTEM_ABORTED', 'var(--pink)');
+            setTimeout(() => {
+                if (!state.running && state.remaining === 0) {
+                    setStatus('STATUS: CRITICAL_FAILURE', 'var(--pink)');
+                }
+            }, 1500);
+        });
+
+        dom.lock.addEventListener('click', () => {
+            state.locked = !state.locked;
+            if (state.locked) {
+                dom.lock.innerHTML = '[X] DECREASE: LOCKED';
+                dom.lock.dataset.state = 'locked';
+                dom.lock.removeAttribute('data-variant');
+            } else {
+                dom.lock.innerHTML = '[ ] UNLOCKED';
+                dom.lock.removeAttribute('data-state');
+                dom.lock.dataset.variant = 'success';
+            }
+        });
+
+        dom.set.addEventListener('click', setCustomTime);
+
+        dom.video.addEventListener('click', () => dom.videoModal.classList.add('active'));
+        dom.closeVideo.addEventListener('click', () => dom.videoModal.classList.remove('active'));
+        dom.videoModal.addEventListener('click', e => {
+            if (e.target === dom.videoModal) dom.videoModal.classList.remove('active');
+        });
+
+        dom.dismiss.addEventListener('click', () => {
+            dom.critical.classList.remove('active');
+            setStatus('STATUS: ALARM_OVERRIDDEN', 'var(--violet)');
+            setTimeout(() => {
+                if (!state.running && state.remaining === 0) {
+                    setStatus('STATUS: AWAITING_INPUT');
+                }
+            }, 2000);
+        });
+
+        // ============ AMBIENT GLITCH ============
+        setInterval(() => {
+            if (Math.random() > 0.95) {
+                document.body.style.transform = `translate(${Math.random()*4-2}px, ${Math.random()*4-2}px)`;
+                setTimeout(() => document.body.style.transform = 'translate(0,0)', 50);
+            }
+        }, 1000);
+
+        // Init
+        updateDisplay();
+    </script>
+</body>
+</html>
